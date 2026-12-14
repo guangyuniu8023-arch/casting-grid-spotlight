@@ -499,102 +499,179 @@ def draw_viewfinder_corners(frame: np.ndarray, x: int, y: int, w: int, h: int, c
 
 
 def build_engine_casting_grid(cfg: Dict[str, Any], manifest_dir: Path, font_path: Optional[str], fps: int):
-    steps_cfg = cfg["steps"][:5]  # 1 base + up to 5 variants = 6 monitors (2x3 grid)
-    beat_sec = float(cfg.get("beat_sec", 2.10))
-    hold_outro = float(cfg.get("hold_outro_sec", 3.5))
+    raw_steps = cfg["steps"]
+    use_six = len(raw_steps) >= 5
+    steps_cfg = raw_steps[:5] if use_six else raw_steps[:4]
+    n_spot = len(steps_cfg)
+    beat_sec = float(cfg.get("beat_sec", 2.05))
+    hold_outro = float(cfg.get("hold_outro_sec", 3.4))
     grid_title = str(cfg.get("grid_title", "MULTIVERSE CASTING // 平行宇宙选角墙")).strip()
     base_label = str(cfg.get("base_label", "01 · 原片现实"))
-
-    # Grid geometry: 2 cols x 3 rows
-    cols, rows = 2, 3
-    gw, gh = 472, 492
-    gap_x, gap_y = 28, 28
-    start_x = (W - (cols * gw + (cols - 1) * gap_x)) // 2
-    start_y = 212
-    tile_rects = [
-        (start_x + (idx % cols) * (gw + gap_x), start_y + (idx // cols) * (gh + gap_y), gw, gh)
-        for idx in range(6)
-    ]
 
     # Full-screen hero spotlight geometry
     hero_w, hero_h = 980, 1308
     hero_x = (W - hero_w) // 2
     hero_y = (H - hero_h) // 2 + 12
-
-    tile_mask = make_rounded_mask(gw, gh, 18)
     hero_mask = make_rounded_mask(hero_w, hero_h, 24)
 
     font_hdr = load_font(font_path, 32)
     font_cam = load_font(font_path, 22)
-    font_lbl = load_font(font_path, 26)
+    font_lbl = load_font(font_path, 28 if not use_six else 26)
     font_hero = load_font(font_path, 40)
 
-    # Assemble all 6 tiles (Tile 0 = base original, Tiles 1..5 = variants)
-    tiles: List[Dict[str, Any]] = []
     base_raw = load_rgb(resolve_path(manifest_dir, cfg["base"]))
     base_hero = fit_cover(base_raw, hero_w, hero_h)
-    base_tile = fit_cover(base_raw, gw, gh)
-    tiles.append({
-        "label": base_label,
-        "cam": "CAM 01",
-        "tile_color": base_tile,
-        "tile_bw": make_bw_negative(base_tile),
-        "hero_color": base_hero,
-        "video_hero": None,
-        "video_tile": None,
-        "badge": render_badge_rgba(base_label, font_lbl, (10, 12, 18, 200), (248, 250, 255, 255), (255, 255, 255, 55), pad_x=16, pad_y=7, radius=10, border_w=1),
-        "hero_badge": render_badge_rgba(f"CAM 01 // {base_label}", font_hero, (12, 14, 22, 225), (255, 255, 255, 255), (255, 212, 72, 220), pad_x=28, pad_y=12, radius=16, border_w=2),
-    })
 
-    for i, sc in enumerate(steps_cfg):
-        raw = load_rgb(resolve_path(manifest_dir, sc["image"]))
-        lbl = str(sc.get("label", f"0{i + 2} · 宇宙 {i + 2}"))
-        cam = f"CAM 0{i + 2}"
-        t_col = fit_cover(raw, gw, gh)
-        h_col = fit_cover(raw, hero_w, hero_h)
-        vh = VideoClip(resolve_path(manifest_dir, sc["video"]), hero_w, hero_h) if sc.get("video") and os.path.isfile(resolve_path(manifest_dir, sc["video"])) else None
-        vt = VideoClip(resolve_path(manifest_dir, sc["video"]), gw, gh) if sc.get("video") and os.path.isfile(resolve_path(manifest_dir, sc["video"])) else None
+    if use_six:
+        # 2x3 six-monitor grid: Tile 0 = Original, Tiles 1..5 = 5 variants
+        cols, rows = 2, 3
+        gw, gh = 472, 492
+        gap_x, gap_y = 28, 28
+        start_x = (W - (cols * gw + (cols - 1) * gap_x)) // 2
+        start_y = 212
+        tile_rects = [
+            (start_x + (idx % cols) * (gw + gap_x), start_y + (idx // cols) * (gh + gap_y), gw, gh)
+            for idx in range(6)
+        ]
+        tile_mask = make_rounded_mask(gw, gh, 18)
+
+        tiles: List[Dict[str, Any]] = []
+        base_tile = fit_cover(base_raw, gw, gh)
         tiles.append({
-            "label": lbl,
-            "cam": cam,
-            "tile_color": t_col,
-            "tile_bw": make_bw_negative(t_col),
-            "hero_color": h_col,
-            "video_hero": vh,
-            "video_tile": vt,
-            "badge": render_badge_rgba(lbl, font_lbl, (10, 12, 18, 205), (248, 250, 255, 255), (255, 255, 255, 55), pad_x=16, pad_y=7, radius=10, border_w=1),
-            "hero_badge": render_badge_rgba(f"{cam} // {lbl}", font_hero, (12, 14, 22, 228), (255, 255, 255, 255), (255, 212, 72, 235), pad_x=28, pad_y=12, radius=16, border_w=2),
+            "label": base_label,
+            "cam": "CAM 01",
+            "tile_color": base_tile,
+            "tile_bw": make_bw_negative(base_tile),
+            "hero_color": base_hero,
+            "video_hero": None,
+            "video_tile": None,
+            "badge": render_badge_rgba(base_label, font_lbl, (10, 12, 18, 200), (248, 250, 255, 255), (255, 255, 255, 55), pad_x=16, pad_y=7, radius=10, border_w=1),
+            "hero_badge": render_badge_rgba(f"CAM 01 // {base_label}", font_hero, (12, 14, 22, 225), (255, 255, 255, 255), (255, 212, 72, 220), pad_x=28, pad_y=12, radius=16, border_w=2),
         })
+        for i, sc in enumerate(steps_cfg):
+            raw = load_rgb(resolve_path(manifest_dir, sc["image"]))
+            lbl = str(sc.get("label", f"0{i + 2} · 宇宙 {i + 2}"))
+            cam = f"CAM 0{i + 2}"
+            t_col = fit_cover(raw, gw, gh)
+            h_col = fit_cover(raw, hero_w, hero_h)
+            vh = VideoClip(resolve_path(manifest_dir, sc["video"]), hero_w, hero_h) if sc.get("video") and os.path.isfile(resolve_path(manifest_dir, sc["video"])) else None
+            vt = VideoClip(resolve_path(manifest_dir, sc["video"]), gw, gh) if sc.get("video") and os.path.isfile(resolve_path(manifest_dir, sc["video"])) else None
+            tiles.append({
+                "label": lbl,
+                "cam": cam,
+                "tile_color": t_col,
+                "tile_bw": make_bw_negative(t_col),
+                "hero_color": h_col,
+                "video_hero": vh,
+                "video_tile": vt,
+                "badge": render_badge_rgba(lbl, font_lbl, (10, 12, 18, 205), (248, 250, 255, 255), (255, 255, 255, 55), pad_x=16, pad_y=7, radius=10, border_w=1),
+                "hero_badge": render_badge_rgba(f"{cam} // {lbl}", font_hero, (12, 14, 22, 228), (255, 255, 255, 255), (255, 212, 72, 235), pad_x=28, pad_y=12, radius=16, border_w=2),
+            })
+        n_grid = 6
+        base_is_tile0 = True
+        orig_intro_sec = 0.0
+        wall_intro_sec = 1.05
+        vote_prompt = "评论区扣数字 1–6  选出你的本命机位"
+    else:
+        # 2x2 four-monitor quad grid (ideal for 1-shot batch of 4 generated images!):
+        # Opens on full-screen Original photo (0.95s), then reveals 2x2 B&W quad monitor wall -> develops CAM 01..04!
+        cols, rows = 2, 2
+        gw, gh = 472, 710
+        gap_x, gap_y = 28, 30
+        start_x = (W - (cols * gw + (cols - 1) * gap_x)) // 2
+        start_y = 224
+        tile_rects = [
+            (start_x + (idx % cols) * (gw + gap_x), start_y + (idx // cols) * (gh + gap_y), gw, gh)
+            for idx in range(4)
+        ]
+        tile_mask = make_rounded_mask(gw, gh, 20)
 
-    # Pad to 6 if fewer than 5 variants provided
-    while len(tiles) < 6:
-        tiles.append(tiles[-1])
+        tiles = []
+        if n_spot == 3:
+            # 1 original + 3 variants = 4 tiles
+            base_tile = fit_cover(base_raw, gw, gh)
+            tiles.append({
+                "label": base_label,
+                "cam": "CAM 01",
+                "tile_color": base_tile,
+                "tile_bw": make_bw_negative(base_tile),
+                "hero_color": base_hero,
+                "video_hero": None,
+                "video_tile": None,
+                "badge": render_badge_rgba(base_label, font_lbl, (10, 12, 18, 205), (248, 250, 255, 255), (255, 255, 255, 55), pad_x=18, pad_y=8, radius=12, border_w=1),
+                "hero_badge": render_badge_rgba(f"CAM 01 // {base_label}", font_hero, (12, 14, 22, 228), (255, 255, 255, 255), (255, 212, 72, 235), pad_x=28, pad_y=12, radius=16, border_w=2),
+            })
+            base_is_tile0 = True
+            orig_intro_sec = 0.0
+            wall_intro_sec = 1.05
+        else:
+            # Exactly 4 generated variants fill all 4 giant 3:4 monitors after a 0.95s Original scan intro!
+            base_is_tile0 = False
+            orig_intro_sec = 0.95
+            wall_intro_sec = 0.70
 
-    n_spot = len(steps_cfg)
-    intro_sec = 1.05
+        for i, sc in enumerate(steps_cfg):
+            raw = load_rgb(resolve_path(manifest_dir, sc["image"]))
+            num = i + (2 if base_is_tile0 else 1)
+            lbl = str(sc.get("label", f"0{num} · 宇宙 {num}"))
+            cam = f"CAM 0{num}"
+            t_col = fit_cover(raw, gw, gh)
+            h_col = fit_cover(raw, hero_w, hero_h)
+            vh = VideoClip(resolve_path(manifest_dir, sc["video"]), hero_w, hero_h) if sc.get("video") and os.path.isfile(resolve_path(manifest_dir, sc["video"])) else None
+            vt = VideoClip(resolve_path(manifest_dir, sc["video"]), gw, gh) if sc.get("video") and os.path.isfile(resolve_path(manifest_dir, sc["video"])) else None
+            tiles.append({
+                "label": lbl,
+                "cam": cam,
+                "tile_color": t_col,
+                "tile_bw": make_bw_negative(t_col),
+                "hero_color": h_col,
+                "video_hero": vh,
+                "video_tile": vt,
+                "badge": render_badge_rgba(lbl, font_lbl, (10, 12, 18, 205), (248, 250, 255, 255), (255, 255, 255, 55), pad_x=18, pad_y=8, radius=12, border_w=1),
+                "hero_badge": render_badge_rgba(f"{cam} // {lbl}", font_hero, (12, 14, 22, 228), (255, 255, 255, 255), (255, 212, 72, 235), pad_x=28, pad_y=12, radius=16, border_w=2),
+            })
+        while len(tiles) < 4:
+            tiles.append(tiles[-1])
+        n_grid = 4
+        vote_prompt = "评论区扣数字 1–4  选出你的本命机位"
+
+    intro_sec = orig_intro_sec + wall_intro_sec
     spot_starts = [intro_sec + i * beat_sec for i in range(n_spot)]
     outro_start = intro_sec + n_spot * beat_sec
     total_sec = outro_start + hold_outro
 
     sfx_events: List[Tuple[str, float, Dict[str, Any]]] = []
+    if orig_intro_sec > 0:
+        sfx_events.append(("shutter", orig_intro_sec, {}))
     for i, ss in enumerate(spot_starts):
         sfx_events.append(("shutter", ss + 0.14, {}))
         sfx_events.append(("whoosh", ss + 0.16, {"dur": 0.28, "amp": 0.16}))
         sfx_events.append(("whoosh", ss + beat_sec * 0.78, {"dur": 0.26, "amp": 0.13}))
     sfx_events.append(("snap", outro_start, {"idx": n_spot, "finale": True}))
 
-    # Pre-render cinema header banner
+    # Cinema header banner
     hdr_pil = Image.new("RGBA", (W, 170), (0, 0, 0, 0))
     hd = ImageDraw.Draw(hdr_pil)
     hd.text((54, 72), grid_title, font=font_hdr, fill=(242, 245, 252, 245))
     hd.line([(54, 128), (W - 54, 128)], fill=(255, 255, 255, 42), width=2)
-    # REC red dot indicator
     hd.ellipse([W - 160, 82, W - 142, 100], fill=(240, 56, 68, 255))
     hd.text((W - 132, 75), "REC", font=font_cam, fill=(240, 82, 92, 255))
     hdr_rgba = np.asarray(hdr_pil, dtype=np.uint8)
 
+    orig_badge = render_badge_rgba(
+        f"ORIGINAL // {base_label}",
+        font_hero,
+        bg_rgba=(12, 14, 22, 228),
+        text_rgba=(255, 255, 255, 255),
+        border_rgba=(255, 212, 72, 235),
+        pad_x=28,
+        pad_y=12,
+        radius=16,
+        border_w=2,
+    )
+
     footer_badge = render_badge_rgba(
-        "评论区扣数字 1–6  选出你的本命机位",
+        vote_prompt,
         font_hdr,
         bg_rgba=(18, 22, 34, 232),
         text_rgba=(255, 224, 102, 255),
@@ -612,8 +689,20 @@ def build_engine_casting_grid(cfg: Dict[str, Any], manifest_dir: Path, font_path
         frame = bg.copy()
         alpha_blit(frame, hdr_rgba, W / 2.0, 85.0)
 
-        # Determine which tiles have been developed into color & whether one is currently spotlighted
-        active_spot = -1  # 0..n_spot-1 corresponds to tile index active_spot + 1
+        # Opening Original full-screen scan (in 4-variant 2x2 mode)
+        if orig_intro_sec > 0 and t < orig_intro_sec:
+            u0 = t / orig_intro_sec
+            h_draw = zoom_crop(base_hero, 1.0 + 0.025 * u0)
+            paste_rounded_rgb(frame, h_draw, hero_x, hero_y, hero_mask)
+            draw_viewfinder_corners(frame, hero_x - 8, hero_y - 8, hero_w + 16, hero_h + 16, (255, 218, 84), length=54, thick=5)
+            alpha_blit(frame, orig_badge, W / 2.0, float(hero_y + hero_h + 58), scale=1.0, opacity=1.0)
+            # Subtle shutter flash right before cutting into the 2x2 wall
+            if u0 > 0.88:
+                fl = ((u0 - 0.88) / 0.12) ** 2 * 0.55
+                frame = np.clip(frame.astype(np.float32) * (1.0 - fl) + 255.0 * fl, 0, 255).astype(np.uint8)
+            return frame
+
+        active_spot = -1
         u_spot = 0.0
         for i, ss in enumerate(spot_starts):
             if ss <= t < ss + beat_sec:
@@ -621,41 +710,35 @@ def build_engine_casting_grid(cfg: Dict[str, Any], manifest_dir: Path, font_path
                 u_spot = (t - ss) / beat_sec
                 break
 
-        developed_max = 0  # Tile 0 (original) is always developed
+        developed_max = 0 if base_is_tile0 else -1
         for i, ss in enumerate(spot_starts):
             if t >= ss + 0.14:
-                developed_max = i + 1
+                developed_max = i + (1 if base_is_tile0 else 0)
 
-        # Draw 2x3 base monitor grid
-        for idx in range(6):
+        # Draw monitor grid (2x2 or 2x3)
+        for idx in range(n_grid):
             tx, ty, tw, th = tile_rects[idx]
             tl = tiles[idx]
             is_dev = idx <= developed_max
             if is_dev:
-                if tl["video_tile"] is not None:
-                    img_t = tl["video_tile"].at(t, loop=True)
-                else:
-                    img_t = tl["tile_color"]
+                img_t = tl["video_tile"].at(t, loop=True) if tl["video_tile"] is not None else tl["tile_color"]
             else:
                 img_t = tl["tile_bw"]
             paste_rounded_rgb(frame, img_t, tx, ty, tile_mask)
 
-            # Subtle border & bottom label on each tile
-            col_b = (255, 214, 72) if (t >= outro_start and idx == int((t - outro_start) * 2.5) % 6) else ((255, 255, 255) if is_dev else (70, 80, 100))
+            col_b = (255, 214, 72) if (t >= outro_start and idx == int((t - outro_start) * 2.5) % n_grid) else ((255, 255, 255) if is_dev else (70, 80, 100))
             cv2.rectangle(frame, (tx + 2, ty + 2), (tx + tw - 2, ty + th - 2), col_b, 2 if is_dev else 1, cv2.LINE_AA)
-            alpha_blit(frame, tl["badge"], tx + tw / 2.0, ty + th - 32.0, scale=0.95, opacity=0.94 if is_dev else 0.55)
+            alpha_blit(frame, tl["badge"], tx + tw / 2.0, ty + th - 36.0, scale=0.95, opacity=0.95 if is_dev else 0.58)
 
-        # Active spotlight animation (develop flash -> smooth zoom out to hero -> hold -> smooth zoom back!)
+        # Active spotlight zoom animation
         if active_spot >= 0:
-            tile_i = active_spot + 1
+            tile_i = active_spot + (1 if base_is_tile0 else 0)
             tx, ty, tw, th = tile_rects[tile_i]
             tl = tiles[tile_i]
 
             if u_spot < 0.14:
-                # Viewfinder lock-on onto the B&W cell
-                draw_viewfinder_corners(frame, tx - 6, ty - 6, tw + 12, th + 12, (255, 218, 84), length=40, thick=6)
+                draw_viewfinder_corners(frame, tx - 6, ty - 6, tw + 12, th + 12, (255, 218, 84), length=42, thick=6)
             else:
-                # Compute zoom interpolation z_u in [0..1]
                 if u_spot < 0.32:
                     z_u = ease_out_cubic((u_spot - 0.14) / (0.32 - 0.14))
                 elif u_spot < 0.78:
@@ -663,23 +746,19 @@ def build_engine_casting_grid(cfg: Dict[str, Any], manifest_dir: Path, font_path
                 else:
                     z_u = 1.0 - ease_in_out_cubic((u_spot - 0.78) / (1.0 - 0.78))
 
-                # Softly dim the underlying 2x3 grid while hero is zoomed out
                 dim_a = 0.72 * z_u
                 if dim_a > 0.02:
                     frame = (frame.astype(np.float32) * (1.0 - dim_a)).astype(np.uint8)
 
-                # Interpolate bounding box from grid tile -> centered full-screen hero!
                 cx = tx + (hero_x - tx) * z_u
                 cy = ty + (hero_y - ty) * z_u
                 cw = max(16, int(round(tw + (hero_w - tw) * z_u)))
                 ch = max(16, int(round(th + (hero_h - th) * z_u)))
 
-                # Pick hero visual (supports live I2V video during spotlight!)
                 local_vid_t = (u_spot - 0.14) * beat_sec
                 if tl["video_hero"] is not None:
                     h_src = tl["video_hero"].at(local_vid_t)
                 else:
-                    # Subtle cinematic micro-push while holding full-screen
                     push = 1.0 + 0.025 * max(0.0, min(1.0, (u_spot - 0.30) / 0.50))
                     h_src = zoom_crop(tl["hero_color"], push)
 
@@ -689,26 +768,29 @@ def build_engine_casting_grid(cfg: Dict[str, Any], manifest_dir: Path, font_path
                 paste_rounded_rgb(frame, h_draw, ix, iy, mask_d)
                 draw_viewfinder_corners(frame, ix - 8, iy - 8, cw + 16, ch + 16, (255, 218, 84), length=int(36 + 24 * z_u), thick=5)
 
-                # Camera shutter white flash right at development moment
                 if 0.14 <= u_spot < 0.24:
                     fl = (1.0 - (u_spot - 0.14) / 0.10) ** 2 * 0.65
                     frame = np.clip(frame.astype(np.float32) * (1.0 - fl) + 255.0 * fl, 0, 255).astype(np.uint8)
 
-                # Director slate badge below full-screen hero
                 if z_u > 0.45:
                     alpha_blit(frame, tl["hero_badge"], W / 2.0, float(iy + ch + 58), scale=0.9 + 0.1 * z_u, opacity=min(1.0, (z_u - 0.45) / 0.35))
 
-        # Finale All-6 Multiverse Wall interactive voting callout
         if t >= outro_start:
             du = min(1.0, (t - outro_start) / 0.35)
-            alpha_blit(frame, footer_badge, W / 2.0, 1834.0, scale=0.88 + 0.12 * ease_out_back(du), opacity=du)
+            alpha_blit(frame, footer_badge, W / 2.0, 1812.0 if not use_six else 1834.0, scale=0.88 + 0.12 * ease_out_back(du), opacity=du)
 
         return frame
 
-    qa_targets = [("OPENING 2x3 WALL", int(0.45 * fps))]
+    qa_targets = []
+    if orig_intro_sec > 0:
+        qa_targets.append(("ORIGINAL SCAN", int(0.45 * fps)))
+        qa_targets.append(("2x2 WALL STANDBY", int((orig_intro_sec + 0.35) * fps)))
+    else:
+        qa_targets.append((f"OPENING {cols}x{rows} WALL", int(0.45 * fps)))
     for i, ss in enumerate(spot_starts):
-        qa_targets.append((f"SPOTLIGHT CAM 0{i + 2}", int((ss + beat_sec * 0.52) * fps)))
-    qa_targets.append(("ALL-6 FINALE WALL", int((outro_start + 0.90) * fps)))
+        cam_n = i + (2 if base_is_tile0 else 1)
+        qa_targets.append((f"SPOTLIGHT CAM 0{cam_n}", int((ss + beat_sec * 0.52) * fps)))
+    qa_targets.append((f"ALL-{n_grid} FINALE WALL", int((outro_start + 0.90) * fps)))
 
     return {
         "total_sec": total_sec,
