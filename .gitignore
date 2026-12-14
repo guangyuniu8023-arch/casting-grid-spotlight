@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+out/
+output/
+*.mp4
+*.wav
+_audio_tmp.wav
+.DS_Store
+Thumbs.db
